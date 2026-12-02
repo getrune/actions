@@ -1,0 +1,12 @@
+version: 1
+type: Action
+name: core/k8s-rollout
+description: "Whether Kubernetes Deployments are rolled out: all replicas updated, ready and available. Each Deployment is a row: busy while rolling out, bad when it is stuck. With a wait, it waits until they are and fails if they are not in time"
+run: python3
+requires: ["kubectl"]
+inputs:
+  - {"name": "namespace", "label": "Namespace", "default": "default"}
+  - {"name": "deployments", "label": "Deployments", "help": "Names separated by spaces or commas. Empty: every one in the namespace"}
+  - {"name": "context", "label": "Context", "help": "The kubeconfig context, if not its current one"}
+  - {"name": "wait", "label": "Wait up to (s)", "type": "number", "default": "0", "help": "0 says how they are now"}
+script: { file: k8s-rollout.py }

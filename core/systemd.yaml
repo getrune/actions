@@ -1,0 +1,13 @@
+version: 1
+type: Action
+name: core/systemd
+description: "How systemd services are, or restarts them and waits until they are running again. Each unit is a row: ok when active, busy while starting, bad when failed, stopped or missing"
+run: python3
+requires: ["systemctl"]
+inputs:
+  - {"name": "units", "label": "Units", "required": true, "help": "One or more units, such as nginx or nginx.service, separated by spaces or commas"}
+  - {"name": "action", "label": "Action", "type": "select", "options": ["status", "restart"], "default": "status"}
+  - {"name": "user", "label": "The user's own services", "type": "boolean", "default": "false", "help": "systemctl --user: those of the user the agent runs as"}
+  - {"name": "timeout", "label": "Wait after a restart (s)", "type": "number", "default": "60"}
+  - {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"}
+script: { file: systemd.py }

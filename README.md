@@ -28,8 +28,16 @@ commands:
 | `core/tcp` | Whether ports accept connections, and how fast |
 | `core/wait` | Waits until an address or port answers, such as after a deploy, and fails if it does not in time |
 | `core/notify` | Posts a message to a Slack, Mattermost, Discord or JSON webhook whose address is a variable |
+| `core/disk` | How full disks are, by space and by inodes: behind past 80%, bad past 90% |
+| `core/os-updates` | Updates the operating system has waiting, with apt, dnf or apk: behind when any are for security. Refreshes nothing, so needs no root |
+| `core/systemd` | How systemd services are, or restarts them and waits until they run again; the agent's user's own with **user** |
+| `core/backup-age` | The newest file each pattern finds, and whether it is too old or too small, such as an empty dump |
+| `core/k8s-rollout` | Whether Deployments are rolled out: every replica updated, ready and available; busy while rolling, bad when stuck. Can wait for it |
+| `core/image-drift` | Whether what runs, in Docker or a Deployment, is still what its image's tag is in the registry: behind when the tag has moved on |
 
 The checks write a row for each thing they look at, with its state (`ok`, `behind` or `bad`) and facts such as the status, time taken or days left. Give a dashboard a read-only task that uses them, and they show there; with the input **fail**, a bad row also fails the run, to stop a workflow.
+
+`core/systemd` needs `systemctl` on the worker, `core/k8s-rollout` `kubectl`, and `core/image-drift` `docker` or `kubectl`; give a kubeconfig with the action's `files`. `core/image-drift` asks the registry anonymously, or with `DOCKER_USERNAME` and `DOCKER_PASSWORD` when the run has them.
 
 They need `python3` on the worker, and nothing beyond its standard library, with a Rune whose server reads an action's script from a file beside its document, and whose agent gives every command its helpers as `rune`. Rune does not send them to a worker without `python3`.
 

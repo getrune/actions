@@ -1,0 +1,8 @@
+version: 1
+type: Action
+name: core/os-updates
+description: "Updates the operating system has waiting, with apt, dnf or apk, whichever this worker has: behind when any are security updates. It asks what the package lists already know, and refreshes nothing, so it needs no root"
+run: python3
+inputs:
+  - {"name": "fail", "label": "Fail the run when it is bad", "type": "boolean", "default": "false"}
+script: { file: os-updates.py }
