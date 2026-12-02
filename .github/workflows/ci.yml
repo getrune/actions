@@ -5,10 +5,12 @@ on:
 permissions: { contents: read }
 jobs:
   actions:
-    runs-on: ubuntu-latest
+    # 24.04: setup-python has no Python 3.9 for later Ubuntu.
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        # The oldest Python a worker is likely to have, and the newest.
+        # The oldest Python a worker is likely to have (Debian 11, RHEL 9), and the newest.
         python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
