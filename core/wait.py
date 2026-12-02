@@ -1,13 +1,3 @@
-ACTION = {
-    "description": "Waits until an address answers, such as a service just deployed, and fails if it does not in time. An http(s) address must answer with a fine status; host:port must accept a connection",
-    "inputs": [
-        {"name": "target", "label": "Address", "required": True, "help": "An http:// or https:// address, or host:port"},
-        {"name": "status", "label": "Status", "default": "2xx", "help": "For an address: the statuses that are fine, such as 200, 2xx or 200,301"},
-        {"name": "timeout", "label": "Give up after (s)", "type": "number", "default": "300"},
-        {"name": "interval", "label": "Try every (s)", "type": "number", "default": "5"},
-    ],
-}
-
 from rune import inp, number, row, fail
 import socket, ssl, time, urllib.error, urllib.request
 

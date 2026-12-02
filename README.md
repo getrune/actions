@@ -31,15 +31,28 @@ commands:
 
 The checks write a row for each thing they look at, with its state (`ok`, `behind` or `bad`) and facts such as the status, time taken or days left. Give a dashboard a read-only task that uses them, and they show there; with the input **fail**, a bad row also fails the run, to stop a workflow.
 
-They need `python3` on the worker, and nothing beyond its standard library. Rune does not send them to a worker without it.
+They need `python3` on the worker, and nothing beyond its standard library, with a Rune whose server reads an action's script from a file beside its document, and whose agent gives every command its helpers as `rune`. Rune does not send them to a worker without `python3`.
 
 ## Writing one
 
-`src/<pack>/<name>.py` is an action's script, starting with `ACTION = {...}`: its description, inputs and what it needs. `from rune import ...` gives it the helpers in [`lib/rune.py`](lib/rune.py): `inp()` for an input, `row()` to report a thing, `output()` for later commands, `fail()`. Then:
+An action is two files beside each other: `<pack>/<name>.yaml`, its document, and `<pack>/<name>.py`, its script, which the document names with `script: { file: <name>.py }`. Rune reads both at the same commit.
+
+```yaml
+version: 1
+type: Action
+name: core/http
+description: Whether web addresses answer as they should
+run: python3
+inputs:
+  - { name: urls, label: Addresses, required: true }
+script: { file: http.py }
+```
+
+The script gets Rune's helpers with `from rune import inp, items, number, flag, row, output, secret, fail, finish`: `inp()` for an input, `row()` to report a thing, `output()` for later commands. Code several actions share goes in a file named with `modules: [../lib/x.py]`, which is put beside the script.
 
 ```bash
-python3 build.py              # writes <pack>/<name>.yaml from each source
+uv run check.py               # each document is one Rune takes, its script there and compiling
 python3 -m unittest -v        # in tests/: runs each script as Rune does, and checks its rows
 ```
 
-`build.py` puts the helpers into each script, so every YAML file stands alone; never edit those by hand. CI fails if one is not what its source makes. An action that needs a library from PyPI says `"run": "uv"` with pinned `"uv": {"dependencies": [...]}`, and the worker then needs uv; the rest use the standard library only.
+The tests give scripts [`tests/rune.py`](tests/rune.py) as `rune`, which has the same API as Rune's own. An action that needs a library from PyPI says `run: uv` and lists it, pinned, at the top of its script; the worker then needs uv. The rest use the standard library only.

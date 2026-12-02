@@ -1,6 +1,9 @@
-# ── rune: how an action reads its inputs and says what it found ──────────────
-# Inlined at the top of each action's script by build.py, so every action
-# stands alone. Python 3 standard library only.
+"""What Rune's agent gives every command as `rune`, for running the actions here without it.
+
+Rune's own has the same API: inp, items, number, flag, row, output, secret,
+fail, finish. The tests put this folder on PYTHONPATH as the agent puts its
+own.
+"""
 import json, os, re, sys
 
 STATES = ("ok", "busy", "behind", "unknown", "bad")
@@ -49,6 +52,12 @@ def row(id, state, summary="", *, title=None, group=None, detail=None, url=None,
 def output(name, value):
     """An output later commands get as $NAME."""
     with open(os.environ.get("RUNE_OUTPUT") or os.devnull, "a") as f:
+        f.write(f"{name}={value}\n")
+
+
+def secret(name, value):
+    """An output later commands get as $NAME, hidden wherever it would be shown."""
+    with open(os.environ.get("RUNE_SECRET_OUTPUT") or os.devnull, "a") as f:
         f.write(f"{name}={value}\n")
 
 

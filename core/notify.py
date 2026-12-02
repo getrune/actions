@@ -1,13 +1,3 @@
-ACTION = {
-    "description": "Posts a message to a chat webhook: Slack, Mattermost, Discord, or any that takes JSON. The webhook's address is a variable, since whoever has it can post to the channel",
-    "inputs": [
-        {"name": "message", "label": "Message", "required": True},
-        {"name": "variable", "label": "Webhook variable", "default": "WEBHOOK_URL", "help": "The variable with the webhook's https:// address"},
-        {"name": "format", "label": "Format", "type": "select", "options": ["slack", "mattermost", "discord", "json"], "default": "slack",
-         "help": "Slack and Mattermost take {text}, Discord {content}; json sends {message, run}"},
-    ],
-}
-
 from rune import inp, fail
 import json, os, urllib.error, urllib.parse, urllib.request
 

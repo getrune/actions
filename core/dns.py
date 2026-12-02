@@ -1,13 +1,3 @@
-ACTION = {
-    "description": "What names resolve to, from this worker. Each name is a row: bad when it does not resolve, or not to the addresses expected",
-    "inputs": [
-        {"name": "names", "label": "Names", "required": True, "help": "One or more host names, separated by spaces or commas"},
-        {"name": "type", "label": "Addresses", "type": "select", "options": ["any", "A", "AAAA"], "default": "any", "help": "IPv4 (A), IPv6 (AAAA) or both"},
-        {"name": "expect", "label": "Expected", "help": "Addresses each name must resolve to, separated by spaces or commas. Empty: any"},
-        {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"},
-    ],
-}
-
 from rune import inp, items, row, finish, fail
 import socket
 
