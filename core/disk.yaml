@@ -1,0 +1,11 @@
+version: 1
+type: Action
+name: core/disk
+description: "How full disks are, by space and by inodes, on this worker. Each path's file system is a row: behind past the warning, bad past the limit"
+run: python3
+inputs:
+  - {"name": "paths", "label": "Paths", "default": "/", "help": "Paths on the file systems to look at, separated by spaces or commas"}
+  - {"name": "warnPercent", "label": "Behind past (%)", "type": "number", "default": "80"}
+  - {"name": "badPercent", "label": "Bad past (%)", "type": "number", "default": "90"}
+  - {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"}
+script: { file: disk.py }

@@ -1,5 +1,5 @@
 """Runs an action's script as Rune does, and checks what it reports."""
-import http.server, json, os, socket, ssl, subprocess, sys, tempfile, threading, unittest
+import http.server, json, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,16 +55,23 @@ class Server:
 
     def __init__(self, handler, cert=None):
         outer = self
-        self.posts = []
+        self.posts, self.requests = [], []
 
         class H(http.server.BaseHTTPRequestHandler):
             def answer(self, body=b""):
-                status, text = handler(self.path, body)
+                outer.requests.append((self.command, self.path, dict(self.headers)))
+                status, text, *headers = handler(self.path, body)
                 self.send_response(status)
+                for k, v in (headers[0] if headers else {}).items():
+                    self.send_header(k, v)
                 self.end_headers()
-                self.wfile.write(text.encode())
+                if self.command != "HEAD":
+                    self.wfile.write(text.encode())
 
             def do_GET(self):
+                self.answer()
+
+            def do_HEAD(self):
                 self.answer()
 
             def do_POST(self):
@@ -113,3 +120,18 @@ class TestCase(unittest.TestCase):
         s = Server(handler, cert)
         self.addCleanup(s.close)
         return s
+
+    def shims(self, **programs):
+        """A PATH whose programs, first, are these Python scripts, given their arguments in sys.argv.
+        A program given None is left out, even from the system's. Returns {"PATH": ...} for run(env=)."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        hidden = {name for name, src in programs.items() if src is None}
+        for name, src in programs.items():
+            if src is not None:
+                p = Path(d, name)
+                p.write_text(f"#!{sys.executable}\nimport json, os, sys\n{src}\n")
+                p.chmod(0o755)
+        # The system's PATH, without folders that have a program meant to be missing.
+        rest = [x for x in os.environ["PATH"].split(os.pathsep) if not any(Path(x, h).exists() for h in hidden)]
+        return {"PATH": os.pathsep.join([d] + rest)}
