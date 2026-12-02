@@ -5,16 +5,16 @@ Ready-made [Rune](https://github.com/getrune/get-rune) actions: checks that say 
 Each file is one action. Import a folder of them into a project:
 
 ```bash
-rune apply -f https://github.com/getrune/actions --ref v1 --path core --project Shop
+rune apply -f https://github.com/getrune/actions --path core --project Shop
 ```
 
-or, in Rune, **Actions → Import from a repository**. An imported action says where it came from, and **Update from its repository** shows what a newer tag would change before you take it.
+or, in Rune, **Actions → Import from a repository**. An imported action says where it came from, and **Update from its repository** shows what the repository would change now, before you take it.
 
-A task can also use one without importing it. The commit `ref` names is read when a run is made, so it is part of what is approved:
+A task can also use one without importing it. The commit `ref` names is read when a run is made, so it is part of what is approved. A task that runs by itself has to pin a commit:
 
 ```yaml
 commands:
-  - from: { url: https://github.com/getrune/actions, ref: v1, path: core/http.yaml }
+  - from: { url: https://github.com/getrune/actions, ref: main, path: core/http.yaml }
     with: { urls: "https://shop.example.com/health" }
 ```
 
