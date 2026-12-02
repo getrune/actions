@@ -1,15 +1,3 @@
-ACTION = {
-    "description": "Whether web addresses answer as they should: the status, how long it took, and text the page must have. Each address is a row",
-    "inputs": [
-        {"name": "urls", "label": "Addresses", "required": True, "help": "One or more http:// or https:// addresses, separated by spaces or commas"},
-        {"name": "status", "label": "Status", "default": "2xx", "help": "The statuses that are fine, such as 200, 2xx or 200,301"},
-        {"name": "contains", "label": "Contains", "help": "Text the answer must have"},
-        {"name": "maxMs", "label": "At most (ms)", "type": "number", "help": "Slower than this is bad"},
-        {"name": "timeout", "label": "Timeout (s)", "type": "number", "default": "10"},
-        {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"},
-    ],
-}
-
 from rune import inp, items, number, row, finish, fail
 import ssl, time, urllib.error, urllib.request
 

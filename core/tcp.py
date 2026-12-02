@@ -1,12 +1,3 @@
-ACTION = {
-    "description": "Whether ports accept connections from this worker, and how fast. Each host:port is a row",
-    "inputs": [
-        {"name": "targets", "label": "Ports", "required": True, "help": "One or more host:port, separated by spaces or commas"},
-        {"name": "timeout", "label": "Timeout (s)", "type": "number", "default": "5"},
-        {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"},
-    ],
-}
-
 from rune import items, number, row, finish, fail
 import socket, time
 

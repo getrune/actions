@@ -3,8 +3,7 @@ import http.server, json, os, socket, ssl, subprocess, sys, tempfile, threading,
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-import build  # noqa: E402
+HERE = Path(__file__).resolve().parent  # rune.py: what Rune's agent gives every command as rune
 
 STATES = {"ok", "busy", "behind", "unknown", "bad"}
 
@@ -18,13 +17,12 @@ class Result:
 
 
 def run(name, inputs=None, env=None, timeout=60):
-    """Runs <pack>/<name> with these inputs, as `python3 -c` with $RUNE_REPORT and $RUNE_OUTPUT."""
-    pack, action = name.split("/")
-    _, script = build.script(ROOT / "src" / pack / f"{action.replace('-', '_')}.py")
+    """Runs <pack>/<name>.py with these inputs as Rune does: $RUNE_REPORT, $RUNE_OUTPUT, and rune on PYTHONPATH."""
+    script = (ROOT / f"{name}.py").read_text()
     with tempfile.TemporaryDirectory() as work:
         report, output = Path(work, "report"), Path(work, "output")
         e = {k: v for k, v in os.environ.items() if not k.startswith("INPUT_")}
-        e.update({"RUNE_REPORT": str(report), "RUNE_OUTPUT": str(output), "RUNE_WORK": work, "RUNE_RUN_ID": "7"})
+        e.update({"RUNE_REPORT": str(report), "RUNE_OUTPUT": str(output), "RUNE_WORK": work, "RUNE_RUN_ID": "7", "PYTHONPATH": str(HERE)})
         e.update({"INPUT_" + k.upper(): str(v) for k, v in (inputs or {}).items()})
         e.update(env or {})
         p = subprocess.run([sys.executable, "-c", script], env=e, cwd=work, capture_output=True, text=True, timeout=timeout)

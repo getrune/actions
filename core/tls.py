@@ -1,14 +1,3 @@
-ACTION = {
-    "description": "When TLS certificates expire, and whether they are trusted for their name. Each host is a row: behind when it expires soon, bad when very soon, expired or not trusted",
-    "inputs": [
-        {"name": "hosts", "label": "Hosts", "required": True, "help": "One or more host or host:port (443 when not given), separated by spaces or commas"},
-        {"name": "warnDays", "label": "Behind within (days)", "type": "number", "default": "30"},
-        {"name": "badDays", "label": "Bad within (days)", "type": "number", "default": "7"},
-        {"name": "timeout", "label": "Timeout (s)", "type": "number", "default": "10"},
-        {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"},
-    ],
-}
-
 from rune import items, number, row, finish, fail
 import socket, ssl, time
 from datetime import datetime, timezone

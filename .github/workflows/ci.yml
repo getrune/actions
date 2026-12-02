@@ -16,8 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.python }}" }
-      - name: Generated actions are what their sources make
-        run: python3 build.py --check
+      - name: Every action is one Rune takes
+        run: pip install -q "pyyaml>=6" && python3 check.py
       - name: Tests
         working-directory: tests
         run: python3 -m unittest -v
