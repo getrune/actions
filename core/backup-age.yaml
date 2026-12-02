@@ -1,0 +1,11 @@
+version: 1
+type: Action
+name: core/backup-age
+description: "Whether backups are being made: the newest file each pattern finds on this worker, how old and how big it is. Each pattern is a row: bad when there is none, it is too old or too small"
+run: python3
+inputs:
+  - {"name": "patterns", "label": "Files", "required": true, "help": "Patterns such as /backups/db-*.sql.gz, separated by spaces or commas. ** goes into folders"}
+  - {"name": "maxHours", "label": "At most (hours) old", "type": "number", "default": "26"}
+  - {"name": "minBytes", "label": "At least (bytes)", "type": "number", "default": "1", "help": "Smaller is bad, such as an empty dump"}
+  - {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"}
+script: { file: backup-age.py }

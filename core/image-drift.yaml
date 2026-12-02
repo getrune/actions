@@ -1,0 +1,12 @@
+version: 1
+type: Action
+name: core/image-drift
+description: "Whether what runs is still what its image's tag is: the digest a container or Deployment runs, against the one the registry gives for its tag now. Each image is a row: behind when the tag has moved on"
+run: python3
+inputs:
+  - {"name": "source", "label": "Running in", "type": "select", "options": ["docker", "kubernetes"], "default": "docker"}
+  - {"name": "containers", "label": "Containers", "help": "Docker: container names, separated by spaces or commas. Empty: every running one"}
+  - {"name": "namespace", "label": "Namespace", "default": "default", "help": "Kubernetes: the namespace"}
+  - {"name": "deployments", "label": "Deployments", "help": "Kubernetes: names separated by spaces or commas. Empty: every one in the namespace"}
+  - {"name": "fail", "label": "Fail the run when one is bad", "type": "boolean", "default": "false"}
+script: { file: image-drift.py }
