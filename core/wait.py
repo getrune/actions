@@ -1,4 +1,4 @@
-from rune import inp, number, row, fail
+from rune import inp, items, number, row, fail
 import socket, ssl, time, urllib.error, urllib.request
 
 
@@ -31,21 +31,29 @@ def once(target, allowed, timeout):
     return None
 
 
-target = inp("target")
-if not target:
-    fail("target is required")
+targets = list(dict.fromkeys(items("target")))
+if not targets:
+    # Given by an earlier command, which found nothing to wait for.
+    print("Nothing to wait for")
+    raise SystemExit(0)
 allowed, limit, every = inp("status", "2xx"), number("timeout", 300), max(number("interval", 5), 1)
-start = time.monotonic()
-tries = 0
+start, tries, why = time.monotonic(), {t: 0 for t in targets}, {}
+waiting = list(targets)
 while True:
-    tries += 1
-    why = once(target, allowed, min(every, 10))
+    for target in list(waiting):
+        tries[target] += 1
+        why[target] = once(target, allowed, min(every, 10))
+        if why[target] is None:
+            waited = round(time.monotonic() - start)
+            row(target, "ok", f"answered after {waited} s", title=target, facts={"seconds": waited, "tries": tries[target]})
+            waiting.remove(target)
     waited = round(time.monotonic() - start)
-    if why is None:
-        row(target, "ok", f"answered after {waited} s", title=target, facts={"seconds": waited, "tries": tries})
+    if not waiting:
         break
     if waited >= limit:
-        row(target, "bad", f"no answer in {waited} s: {why}", title=target, facts={"seconds": waited, "tries": tries})
-        fail(f"{target} did not answer in {limit:g} s: {why}")
-    print(f"not yet ({why}); trying again in {every:g} s", flush=True)
+        for target in waiting:
+            row(target, "bad", f"no answer in {waited} s: {why[target]}", title=target, facts={"seconds": waited, "tries": tries[target]})
+        fail(f"{', '.join(waiting)} did not answer in {limit:g} s: {why[waiting[0]]}" if len(waiting) == 1 else
+             f"{len(waiting)} of {len(targets)} did not answer in {limit:g} s: " + "; ".join(f"{t}: {why[t]}" for t in waiting))
+    print(f"not yet: {'; '.join(f'{t} ({why[t]})' for t in waiting)}; trying again in {every:g} s", flush=True)
     time.sleep(every)

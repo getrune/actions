@@ -26,7 +26,7 @@ commands:
 | `core/tls` | When certificates expire, and whether they are trusted: behind within 30 days, bad within 7 |
 | `core/dns` | What names resolve to, from the worker, and whether that is what it should be |
 | `core/tcp` | Whether ports accept connections, and how fast |
-| `core/wait` | Waits until an address or port answers, such as after a deploy, and fails if it does not in time |
+| `core/wait` | Waits until addresses or ports answer, such as after a deploy, and fails if one does not in time. Another command can say which, as `{{ .Outputs.NAME }}`: none is nothing to wait for |
 | `core/notify` | Posts a message to a Slack, Mattermost, Discord or JSON webhook whose address is a variable |
 | `core/disk` | How full disks are, by space and by inodes: behind past 80%, bad past 90% |
 | `core/os-updates` | Updates the operating system has waiting, with apt, dnf or apk: behind when any are for security. Refreshes nothing, so needs no root |
