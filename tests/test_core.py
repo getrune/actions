@@ -96,6 +96,34 @@ class Wait(TestCase):
         self.assertEqual((r.code, r.rows[-1]["state"]), (1, "bad"))
         self.assertIn("did not answer", r.err)
 
+    def test_waits_for_each(self):
+        up, later = socket.create_server(("127.0.0.1", 0)), free_port()
+        self.addCleanup(up.close)
+
+        def open_later():
+            time.sleep(1.5)
+            srv = socket.create_server(("127.0.0.1", later))
+            self.addCleanup(srv.close)
+
+        threading.Thread(target=open_later).start()
+        first = f"127.0.0.1:{up.getsockname()[1]}"
+        r = run("core/wait", {"target": f"{first}, 127.0.0.1:{later} {first}", "timeout": "20", "interval": "1"})
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual([(x["id"], x["state"]) for x in r.rows], [(first, "ok"), (f"127.0.0.1:{later}", "ok")])
+        self.assertEqual(r.rows[0]["facts"]["tries"], 1)
+
+    def test_says_which_did_not_answer(self):
+        up, gone = socket.create_server(("127.0.0.1", 0)), f"127.0.0.1:{free_port()}"
+        self.addCleanup(up.close)
+        r = run("core/wait", {"target": f"127.0.0.1:{up.getsockname()[1]} {gone}", "timeout": "2", "interval": "1"})
+        self.assertEqual((r.code, [x["state"] for x in r.rows]), (1, ["ok", "bad"]))
+        self.assertIn(gone, r.err)
+
+    def test_nothing_to_wait_for(self):
+        r = run("core/wait", {"target": ""})
+        self.assertEqual((r.code, r.rows), (0, []), r.err)
+        self.assertIn("Nothing to wait for", r.out)
+
 
 class Notify(TestCase):
     def test_posts_without_saying_the_address(self):
