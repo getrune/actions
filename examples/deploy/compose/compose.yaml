@@ -1,0 +1,7 @@
+# The service the Compose example deploys. IMAGE, TAG and PORT come from the
+# deploy task; traefik/whoami answers every request with what it knows.
+services:
+  web:
+    image: ${IMAGE:-traefik/whoami}:${TAG:-v1.12}
+    ports: ["${PORT:-8080}:80"]
+    restart: unless-stopped

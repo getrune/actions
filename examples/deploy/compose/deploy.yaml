@@ -1,0 +1,85 @@
+# Deploy with Docker Compose: pull the image at a tag, bring the service up,
+# wait until it answers, and say whether what runs is still what the tag is.
+# Staging takes it at once; prod waits for an approval. A dashboard shows what
+# each environment runs, and a check finds when a tag has moved on since.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/deploy/compose --project Shop
+#
+# It runs on a worker tagged docker, which needs Docker with Compose, and
+# python3. Staging listens on 8081 and prod on 8082 of that worker; on machines
+# of their own, give each its own worker. For your own service, put your image
+# in IMAGE and your compose.yaml in place of this one.
+version: 1
+type: Environment
+name: staging
+description: Where changes go first
+---
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Task
+name: Deploy (Compose)
+description: Pull the image at a tag, bring the service up, and wait until it answers
+tags: [deploy]
+environments: [staging, prod]
+defaultEnvironment: staging
+workerPreference: { mode: tags, tags: [docker] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+inputs:
+  - { name: tag, label: Image tag, default: v1.12 }
+commands:
+  - name: Up
+    shell: |
+      cd examples/deploy/compose
+      export IMAGE=traefik/whoami TAG="$INPUT_TAG" PORT=8081
+      if [ "$RUNE_ENVIRONMENT" = prod ]; then PORT=8082; fi
+      docker compose -p "shop-$RUNE_ENVIRONMENT" up -d --pull always --remove-orphans --wait
+      docker compose -p "shop-$RUNE_ENVIRONMENT" ps
+      echo "URL=http://127.0.0.1:$PORT/health" >> "$RUNE_OUTPUT"
+      echo "CONTAINER=shop-$RUNE_ENVIRONMENT-web-1" >> "$RUNE_OUTPUT"
+  - name: Answers
+    uses: core/wait
+    with: { target: "{{ .Outputs.URL }}", timeout: "60", interval: "2" }
+  - name: Runs the tag
+    uses: core/image-drift
+    with: { source: docker, containers: "{{ .Outputs.CONTAINER }}", fail: "true" }
+---
+version: 1
+type: Task
+name: Image drift (Compose)
+description: Whether each environment still runs what its image's tag is now
+tags: [checks]
+readOnly: true
+environments: [staging, prod]
+workerPreference: { mode: tags, tags: [docker] }
+commands:
+  - uses: core/image-drift@current
+    with: { source: docker, containers: "shop-{{ .Env.RUNE_ENVIRONMENT }}-web-1" }
+---
+version: 1
+type: Workflow
+name: Ship (Compose)
+description: Deploy to staging, then to prod once someone approves
+steps:
+  - { id: staging, label: Deploy to staging, task: Deploy (Compose), environment: staging }
+  - { id: prod, label: Deploy to prod, task: Deploy (Compose), environment: prod, dependsOnSteps: [staging] }
+---
+version: 1
+type: Dashboard
+name: Deployments (Compose)
+description: What each environment is running, and whether its image's tag has moved on since
+icon: rocket
+environments: [staging, prod]
+checkMinutes: 60
+panels:
+  - { title: Deployed, view: latest, task: Deploy (Compose) }
+  - title: Image drift
+    task: Image drift (Compose)
+    view: matrix
+    button: { task: Deploy (Compose), label: Deploy again, when: [behind] }

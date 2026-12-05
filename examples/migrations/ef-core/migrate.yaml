@@ -1,0 +1,73 @@
+# Plan, approve, apply: EF Core migrations, with the SQL in front of approvers.
+#
+#   rune apply -f https://github.com/getrune/actions --path migrations --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/migrations/ef-core --project Shop
+#   rune set variable DATABASE_URL --project Shop     # postgres://user:pass@host:5432/shop
+#
+# The project is the small one beside this file, in app/. For your own, change
+# the repository and path. It runs on a worker tagged db, which needs the .NET 9
+# SDK; dotnet-ef is restored from app/.config/dotnet-tools.json. For a worker
+# without .NET, give the action dockerfile: a Dockerfile of yours whose image
+# has the SDK and dotnet-ef.
+# Marking the plan read-only, so it runs in prod without waiting, needs an admin.
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Variable
+name: DATABASE_URL
+description: The database migrations are planned against and applied to, as postgres://user:password@host:5432/name
+---
+version: 1
+type: Task
+name: Plan migrations (EF Core)
+description: Which migrations the database has not had, and the SQL each would run
+tags: [db]
+readOnly: true
+environments: [prod]
+defaultEnvironment: prod
+workerPreference: { mode: tags, tags: [db] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+commands:
+  - uses: migrations/ef-core@current
+    with: { path: examples/migrations/ef-core/app, mode: plan }
+---
+version: 1
+type: Task
+name: Apply migrations (EF Core)
+description: Applies them, if they are still what was approved
+tags: [db]
+environments: [prod]
+defaultEnvironment: prod
+workerPreference: { mode: tags, tags: [db] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+commands:
+  - uses: migrations/ef-core@current
+    with: { path: examples/migrations/ef-core/app, mode: apply }
+---
+version: 1
+type: Workflow
+name: Migrate (EF Core)
+description: Plan, approve what it found, apply
+environments: [prod]
+defaultEnvironment: prod
+steps:
+  - { id: plan, task: Plan migrations (EF Core) }
+  - { id: apply, task: Apply migrations (EF Core) }
+---
+version: 1
+type: Dashboard
+name: Migrations (EF Core)
+description: What the database has not had, with the SQL, and what was done to it outside its migrations
+environments: [prod]
+refreshMinutes: 15
+panels:
+  - title: By environment
+    task: Plan migrations (EF Core)
+    view: matrix
+    button: { workflow: Migrate (EF Core), label: Plan and apply, when: [behind] }
+  - { title: Details, task: Plan migrations (EF Core), view: cards }

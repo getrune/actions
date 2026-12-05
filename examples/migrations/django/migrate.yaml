@@ -1,0 +1,72 @@
+# Plan, approve, apply: Django migrations, with the SQL in front of approvers.
+#
+#   rune apply -f https://github.com/getrune/actions --path migrations --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/migrations/django --project Shop
+#   rune set variable DATABASE_URL --project Shop     # postgres://user:pass@host:5432/shop
+#
+# The project is the small one beside this file, in app/. For your own, change
+# the repository and path. It runs on a worker tagged db, which needs uv: uv
+# fetches Django and psycopg as app/pyproject.toml says. With your project's own
+# Python, change python.
+# Marking the plan read-only, so it runs in prod without waiting, needs an admin.
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Variable
+name: DATABASE_URL
+description: The database migrations are planned against and applied to, as postgres://user:password@host:5432/name
+---
+version: 1
+type: Task
+name: Plan migrations (Django)
+description: Which migrations the database has not had, and the SQL each would run
+tags: [db]
+readOnly: true
+environments: [prod]
+defaultEnvironment: prod
+workerPreference: { mode: tags, tags: [db] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+commands:
+  - uses: migrations/django@current
+    with: { path: examples/migrations/django/app, python: uv run --quiet python, mode: plan }
+---
+version: 1
+type: Task
+name: Apply migrations (Django)
+description: Applies them, if they are still what was approved
+tags: [db]
+environments: [prod]
+defaultEnvironment: prod
+workerPreference: { mode: tags, tags: [db] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+commands:
+  - uses: migrations/django@current
+    with: { path: examples/migrations/django/app, python: uv run --quiet python, mode: apply }
+---
+version: 1
+type: Workflow
+name: Migrate (Django)
+description: Plan, approve what it found, apply
+environments: [prod]
+defaultEnvironment: prod
+steps:
+  - { id: plan, task: Plan migrations (Django) }
+  - { id: apply, task: Apply migrations (Django) }
+---
+version: 1
+type: Dashboard
+name: Migrations (Django)
+description: What the database has not had, with the SQL, and what was done to it outside its migrations
+environments: [prod]
+refreshMinutes: 15
+panels:
+  - title: By environment
+    task: Plan migrations (Django)
+    view: matrix
+    button: { workflow: Migrate (Django), label: Plan and apply, when: [behind] }
+  - { title: Details, task: Plan migrations (Django), view: cards }

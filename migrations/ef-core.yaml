@@ -1,0 +1,17 @@
+version: 1
+type: Action
+name: migrations/ef-core
+description: What EF Core migrations a database has not had, the SQL each would run, changes to the model that no migration has, and changes to the database that its migrations did not make. With mode apply, it applies them, unless they are not what was approved
+run: python3
+inputs:
+  - {"name": "path", "label": "Project folder", "default": ".", "help": "Where the project is, from where the repository is checked out"}
+  - {"name": "dockerfile", "label": "Dockerfile", "help": "A Dockerfile, from where the repository is checked out, whose image has the .NET SDK and dotnet-ef, such as the one that builds the project's migrations. dotnet then runs in a container of it, on the worker's network, and the worker needs Docker instead of .NET"}
+  - {"name": "dockerTarget", "label": "Dockerfile stage", "help": "The stage of the Dockerfile to build, if not its last: the one with the SDK"}
+  - {"name": "dockerContext", "label": "Docker context", "default": ".", "help": "The folder the Dockerfile is built from, from where the repository is checked out"}
+  - {"name": "project", "label": "Project", "help": "The project with the migrations, if not the one in the folder (--project)"}
+  - {"name": "startupProject", "label": "Startup project", "help": "The project that is run to build the model (--startup-project)"}
+  - {"name": "context", "label": "DbContext", "help": "Which DbContext, if the project has more than one"}
+  - {"name": "connectionVariable", "label": "Connection variable", "default": "DATABASE_URL", "help": "The variable with the connection string. A postgres:// URL is turned into one Npgsql takes. When it is not set, the project's own connection string is used"}
+  - {"name": "mode", "label": "Mode", "type": "select", "options": ["plan", "apply"], "default": "plan", "help": "plan says what would be done. apply then does it with the framework's own command, unless it is not what was approved"}
+modules: [lib/adapter.py]
+script: { file: ef-core.py }

@@ -1,0 +1,84 @@
+# Deploy to Kubernetes: apply the manifests, set the image's tag, and wait until
+# every replica is updated, ready and available. A rollout that is stuck fails
+# the run, and the dashboard shows each environment's Deployments as they are.
+# Staging takes it at once; prod waits for an approval.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/deploy/kubernetes --project Shop
+#
+# It runs on a worker tagged kubernetes, which needs kubectl, python3, and a
+# kubeconfig whose current context is the cluster: keep it on that worker, a
+# protected one if it can change prod, rather than in a variable. Staging is
+# the namespace shop-staging and prod shop-prod. For your own service, put
+# your image in IMAGE and your manifests in k8s/.
+version: 1
+type: Environment
+name: staging
+description: Where changes go first
+---
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Task
+name: Deploy (Kubernetes)
+description: Apply the manifests, set the image's tag, and wait for the rollout
+tags: [deploy]
+environments: [staging, prod]
+defaultEnvironment: staging
+workerPreference: { mode: tags, tags: [kubernetes] }
+repository: { url: "https://github.com/getrune/actions", ref: main }
+inputs:
+  - { name: tag, label: Image tag, default: v1.12 }
+commands:
+  - name: Apply
+    shell: |
+      ns="shop-$RUNE_ENVIRONMENT"
+      kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+      kubectl -n "$ns" apply -f examples/deploy/kubernetes/k8s/
+      kubectl -n "$ns" set image deployment/web web="traefik/whoami:$INPUT_TAG"
+      kubectl -n "$ns" annotate deployment/web --overwrite kubernetes.io/change-cause="rune run $RUNE_RUN_ID: $INPUT_TAG at ${RUNE_COMMIT:0:7}"
+      echo "NAMESPACE=$ns" >> "$RUNE_OUTPUT"
+  - name: Rolled out
+    uses: core/k8s-rollout
+    with: { namespace: "{{ .Outputs.NAMESPACE }}", deployments: web, wait: "180" }
+---
+version: 1
+type: Task
+name: Rollout (Kubernetes)
+description: Whether each environment's Deployments are rolled out, and still run what their image's tag is
+tags: [checks]
+readOnly: true
+environments: [staging, prod]
+workerPreference: { mode: tags, tags: [kubernetes] }
+commands:
+  - uses: core/k8s-rollout@current
+    with: { namespace: "shop-{{ .Env.RUNE_ENVIRONMENT }}" }
+  - uses: core/image-drift@current
+    with: { source: kubernetes, namespace: "shop-{{ .Env.RUNE_ENVIRONMENT }}" }
+---
+version: 1
+type: Workflow
+name: Ship (Kubernetes)
+description: Deploy to staging, then to prod once someone approves
+steps:
+  - { id: staging, label: Deploy to staging, task: Deploy (Kubernetes), environment: staging }
+  - { id: prod, label: Deploy to prod, task: Deploy (Kubernetes), environment: prod, dependsOnSteps: [staging] }
+---
+version: 1
+type: Dashboard
+name: Deployments (Kubernetes)
+description: What each environment is running, and whether every replica is rolled out
+icon: rocket
+environments: [staging, prod]
+checkMinutes: 15
+panels:
+  - { title: Deployed, view: latest, task: Deploy (Kubernetes) }
+  - title: Rollouts
+    task: Rollout (Kubernetes)
+    view: matrix
+    button: { task: Deploy (Kubernetes), label: Deploy again, when: [behind, bad] }

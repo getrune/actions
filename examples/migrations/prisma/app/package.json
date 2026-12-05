@@ -1,0 +1,7 @@
+{
+  "name": "rune-migrations-example",
+  "private": true,
+  "devDependencies": {
+    "prisma": "7.10.1"
+  }
+}

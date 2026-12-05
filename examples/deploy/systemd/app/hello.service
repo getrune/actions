@@ -1,0 +1,16 @@
+# The unit the systemd example installs. /opt/hello/current links to the release
+# being run; the deploy task writes /etc/hello.env with its RELEASE.
+[Unit]
+Description=hello, deployed by Rune
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+Environment=PORT=8090
+EnvironmentFile=/etc/hello.env
+ExecStart=/usr/bin/python3 /opt/hello/current/hello.py
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

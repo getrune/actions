@@ -1,0 +1,109 @@
+# Deploy a service run by systemd: copy the release checked out from git into
+# a folder of its own, point /opt/hello/current at it, restart the unit, and
+# wait until it answers. The last five releases are kept, so Roll back is one
+# click, and each click goes back one more. Staging takes it at once; prod
+# waits for an approval.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/deploy/systemd --project Shop
+#
+# It runs on a worker tagged web: a Linux machine with systemd and python3,
+# whose agent was installed with sudo, so runs can write /opt and /etc and
+# restart units. Run it in staging on one machine and in prod on another by
+# tagging them web-staging and web-prod and changing workerPreference. For your
+# own service, put it in app/ and change the unit.
+version: 1
+type: Environment
+name: staging
+description: Where changes go first
+---
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Task
+name: Deploy (systemd)
+description: Install the release from git, restart the service, and wait until it answers
+tags: [deploy]
+environments: [staging, prod]
+defaultEnvironment: staging
+workerPreference: { mode: tags, tags: [web] }
+repository: { url: "https://github.com/getrune/actions", ref: "{{ .Inputs.ref }}" }
+inputs:
+  - { name: ref, label: Branch, tag or commit, default: main }
+commands:
+  - name: Install
+    shell: |
+      release="/opt/hello/releases/${RUNE_COMMIT:0:12}"
+      install -d "$release"
+      cp -R examples/deploy/systemd/app/. "$release/"
+      touch "$release"   # the newest, even when it was deployed before
+      echo "RELEASE=${RUNE_COMMIT:0:12}" > /etc/hello.env
+      install -m 644 examples/deploy/systemd/app/hello.service /etc/systemd/system/hello.service
+      ln -sfn "$release" /opt/hello/current.new && mv -T /opt/hello/current.new /opt/hello/current
+      systemctl daemon-reload
+      systemctl enable --quiet hello
+      ls -1dt /opt/hello/releases/* | tail -n +6 | xargs -r rm -rf
+      echo "installed $release"
+  - name: Restart
+    uses: core/systemd
+    with: { units: hello, action: restart, timeout: "30", fail: "true" }
+  - name: Answers
+    uses: core/wait
+    with: { target: "http://127.0.0.1:8090/health", timeout: "30", interval: "1" }
+---
+version: 1
+type: Task
+name: Roll back (systemd)
+description: Go back to the release before this one, and restart the service
+tags: [ops]
+environments: [staging, prod]
+defaultEnvironment: staging
+workerPreference: { mode: tags, tags: [web] }
+commands:
+  - name: Switch
+    shell: |
+      now="$(readlink -f /opt/hello/current)"
+      before="$(ls -1dt /opt/hello/releases/* | grep -A1 -xF "$now" | sed -n 2p)"
+      if [ -z "$before" ]; then echo "there is no release before $now"; exit 1; fi
+      echo "RELEASE=$(basename "$before")" > /etc/hello.env
+      ln -sfn "$before" /opt/hello/current.new && mv -T /opt/hello/current.new /opt/hello/current
+      echo "from $(basename "$now") back to $(basename "$before")"
+  - name: Restart
+    uses: core/systemd
+    with: { units: hello, action: restart, timeout: "30", fail: "true" }
+  - name: Answers
+    uses: core/wait
+    with: { target: "http://127.0.0.1:8090/health", timeout: "30", interval: "1" }
+---
+version: 1
+type: Task
+name: Service (systemd)
+description: Whether the service is running and answering
+tags: [checks]
+readOnly: true
+environments: [staging, prod]
+workerPreference: { mode: tags, tags: [web] }
+commands:
+  - uses: core/systemd@current
+    with: { units: hello }
+  - uses: core/http@current
+    with: { urls: "http://127.0.0.1:8090/health", maxMs: "500" }
+---
+version: 1
+type: Dashboard
+name: Deployments (systemd)
+description: Which release each environment runs, and whether it is up
+icon: rocket
+environments: [staging, prod]
+checkMinutes: 15
+panels:
+  - { title: Deployed, view: latest, task: Deploy (systemd) }
+  - title: Service
+    task: Service (systemd)
+    view: matrix
+    button: { task: Roll back (systemd), label: Roll back, when: [bad] }

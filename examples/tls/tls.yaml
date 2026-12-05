@@ -1,0 +1,38 @@
+# When do our certificates expire, and are they trusted? Checked every hour,
+# with days left charted on a dashboard: behind within 30 days, bad within 7, and
+# bad at once when a certificate has expired, is self-signed or is for another
+# name. Whoever watches the dashboard is told when one becomes bad.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/tls --project Shop
+#
+# Put your hosts in hosts' default: host, or host:port for anything not on 443,
+# such as a mail server's smtp.example.com:465. The second panel asks badssl.com,
+# whose certificates are broken on purpose, to show what bad looks like; delete
+# it once you have seen it. The worker needs python3.
+version: 1
+type: Task
+name: Certificates
+description: When each host's TLS certificate expires, who issued it, and whether it is trusted for that name
+tags: [checks]
+scheduleConfig: { repeatMode: interval, repeatCount: 1, repeatUnit: hour }
+inputs:
+  - { name: hosts, label: Hosts, default: "github.com www.google.com letsencrypt.org" }
+commands:
+  - uses: core/tls@current
+    with: { hosts: "{{ .Inputs.hosts }}", warnDays: "30", badDays: "7" }
+---
+version: 1
+type: Dashboard
+name: Certificates
+description: When our certificates expire. The task checks every hour; Check asks again now
+icon: lock
+panels:
+  - title: Our hosts
+    task: Certificates
+    view: table
+    trend: [days]
+  - title: What bad looks like (badssl.com)
+    task: Certificates
+    view: table
+    with: { hosts: "expired.badssl.com self-signed.badssl.com wrong.host.badssl.com untrusted-root.badssl.com" }

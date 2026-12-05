@@ -1,0 +1,9 @@
+datasource db {
+  provider = "postgresql"
+}
+
+model Order {
+  id       Int    @id @default(autoincrement())
+  customer String
+  total    Decimal @default(0) @db.Decimal(12, 2)
+}

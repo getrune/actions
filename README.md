@@ -41,6 +41,22 @@ The checks write a row for each thing they look at, with its state (`ok`, `behin
 
 They need `python3` on the worker, and nothing beyond its standard library, with a Rune whose server reads an action's script from a file beside its document, and whose agent gives every command its helpers as `rune`. Rune does not send them to a worker without `python3`.
 
+## Migrations
+
+[`migrations/`](migrations/README.md) has actions that plan and apply a database's migrations with EF Core, Django or Prisma: each pending migration with the SQL it would run, model changes no migration has, and changes made to the database outside its migrations. The apply step applies nothing unless what is pending is still what was approved.
+
+```bash
+rune apply -f https://github.com/getrune/actions --path migrations --project Shop
+```
+
+## Examples
+
+[`examples/`](examples/README.md) has whole setups to import and run as they are, built on these actions: DNS and certificate dashboards, plan, approve and apply migrations in Django, EF Core and Prisma, and deploys to Docker Compose, Kubernetes and systemd.
+
+```bash
+rune apply -f https://github.com/getrune/actions --path examples/tls --project Shop
+```
+
 ## Writing one
 
 An action is two files beside each other: `<pack>/<name>.yaml`, its document, and `<pack>/<name>.py`, its script, which the document names with `script: { file: <name>.py }`. Rune reads both at the same commit.

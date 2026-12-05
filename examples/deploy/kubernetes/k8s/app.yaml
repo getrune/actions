@@ -1,0 +1,31 @@
+# What the Kubernetes example deploys, into shop-staging or shop-prod. The deploy
+# task sets the image's tag; traefik/whoami answers every request with what it
+# knows. Not a document for Rune: it has no type, so rune apply leaves it out.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: web
+          image: traefik/whoami:v1.12
+          ports: [{ containerPort: 80 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 80 }
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: { app: web }
+  ports: [{ port: 80, targetPort: 80 }]

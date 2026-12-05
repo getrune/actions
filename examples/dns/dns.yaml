@@ -1,0 +1,89 @@
+# Is DNS what it should be? A dashboard of what names resolve to from a worker,
+# and of records (MX, TXT, CAA, CNAME, NS…) as three public resolvers see them:
+# behind while a change is still on its way, bad when none of them has it.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/dns --project Shop
+#
+# The names below are real and answer as written, so it works as it is. Put
+# yours in their place. The worker needs python3 and dig (dnsutils or bind-utils).
+version: 1
+type: Action
+name: dns/records
+description: "Records as several resolvers see them. Each record is a row: ok when every resolver has what it should, behind while only some do, bad when none does"
+run: python3
+requires: [dig]
+inputs:
+  - name: records
+    label: Records
+    required: true
+    help: "One a line: NAME TYPE TEXT. Every resolver's answer must contain TEXT, such as 'example.com MX 10 mail.example.com'. Without TEXT, each must have the record, and they must agree"
+  - { name: resolvers, label: Resolvers, default: "1.1.1.1 8.8.8.8 9.9.9.9", help: "Addresses of resolvers to ask, separated by spaces or commas" }
+  - { name: fail, label: Fail the run when one is bad, type: boolean, default: "false" }
+script: |
+  import subprocess
+  from rune import inp, items, flag, row, finish
+
+  def ask(resolver, name, kind):
+      p = subprocess.run(["dig", "+short", "+time=3", "+tries=2", f"@{resolver}", name, kind],
+                         capture_output=True, text=True)
+      if p.returncode != 0:
+          return None  # no answer from the resolver
+      return sorted(l.strip().rstrip(".").replace('"', "") for l in p.stdout.splitlines() if l.strip())
+
+  resolvers = items("resolvers")
+  states = []
+  for line in inp("records").splitlines():
+      if not line.strip() or line.lstrip().startswith("#"):
+          continue
+      name, kind, *want = line.split(None, 2)
+      want = want[0].replace('"', "").rstrip(".") if want else ""
+      kind = kind.upper()
+      answers = {r: ask(r, name, kind) for r in resolvers}
+      heard = {r: a for r, a in answers.items() if a is not None}
+      good = [r for r, a in heard.items() if (any(want in x for x in a) if want else a and a == next(iter(heard.values())))]
+      shown = "; ".join(next(iter(heard.values()), [])) or "no records"
+      facts = {"type": kind, "resolvers": f"{len(good)}/{len(resolvers)}"}
+      if not heard:
+          state, summary = "unknown", "no resolver answered"
+      elif len(good) == len(resolvers):
+          state, summary = "ok", shown
+      elif good:
+          state, summary = "behind", f"{len(good)} of {len(resolvers)} resolvers have it: " + ", ".join(
+              f"{r} did not answer" if a is None else f"{r} says {'; '.join(a) or 'nothing'}"
+          for r, a in answers.items() if r not in good)
+      else:
+          state, summary = "bad", (f"no {want!r} in {shown}" if want else "no records" if shown == "no records" else "the resolvers disagree")
+      states.append(row(f"{name} {kind}", state, summary, title=f"{name} {kind}", facts=facts, group=kind))
+  finish(states)
+---
+version: 1
+type: Task
+name: DNS
+description: What our names resolve to, and whether every resolver agrees on our records
+tags: [checks]
+scheduleConfig: { repeatMode: interval, repeatCount: 15, repeatUnit: minute }
+commands:
+  - name: Addresses
+    uses: core/dns@current
+    with: { names: "one.one.one.one", type: A, expect: "1.1.1.1 1.0.0.1" }
+  - name: Names resolve
+    uses: core/dns@current
+    with: { names: "github.com www.github.com api.github.com" }
+  - name: Records
+    uses: dns/records@current
+    with:
+      records: |
+        google.com         MX     10 smtp.google.com
+        github.com         CAA    0 issue letsencrypt.org
+        _dmarc.github.com  TXT    p=quarantine
+        www.github.com     CNAME  github.com
+        github.com         NS
+---
+version: 1
+type: Dashboard
+name: DNS
+description: What our names resolve to, and what every resolver says of our records. The task checks every 15 minutes
+icon: globe
+panels:
+  - { title: Names and records, task: DNS, view: table }

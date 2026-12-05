@@ -17,12 +17,12 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-PACKS = ["core"]
+PACKS = ["core", "migrations"]
 NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*$")
 INPUT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 TOOL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
 ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-FIELDS = {"version", "type", "name", "description", "run", "requires", "variables", "inputs", "script"}
+FIELDS = {"version", "type", "name", "description", "run", "requires", "variables", "inputs", "script", "modules"}
 INPUT_FIELDS = {"name", "label", "type", "options", "default", "required", "help"}
 MAX_SCRIPT = 64 * 1024
 
@@ -76,12 +76,24 @@ def check(doc_path):
     if not f.exists():
         say(f"{f.relative_to(ROOT)} is not there")
         return wrong
-    if f.stat().st_size > MAX_SCRIPT:
-        say(f"{f.relative_to(ROOT)} is larger than Rune's 64 KB")
-    try:
-        compile(f.read_text(), str(f), "exec")  # without writing anything
-    except SyntaxError as e:
-        say(f"{f.relative_to(ROOT)} does not compile: line {e.lineno}: {e.msg}")
+    files = [f]
+    for m in d.get("modules") or []:  # put beside the script, by file name or as
+        p = m.get("path") if isinstance(m, dict) else m
+        if not isinstance(p, str) or not p:
+            say(f"module {m!r} is a path, or {{path, as}}")
+            continue
+        mf = ((ROOT / p.lstrip("/")) if p.startswith("/") else (doc_path.parent / p)).resolve()
+        if ROOT not in mf.parents or not mf.is_file():
+            say(f"module {p} is not a file in the repository")
+            continue
+        files.append(mf)
+    for g in files:
+        if g.stat().st_size > MAX_SCRIPT:
+            say(f"{g.relative_to(ROOT)} is larger than Rune's 64 KB")
+        try:
+            compile(g.read_text(), str(g), "exec")  # without writing anything
+        except SyntaxError as e:
+            say(f"{g.relative_to(ROOT)} does not compile: line {e.lineno}: {e.msg}")
     return wrong
 
 
