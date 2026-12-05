@@ -1,5 +1,5 @@
 import json, os, re, subprocess, sys, tempfile
-from adapter import inp, HERE, WORK, sh, finish, drift_row, schema_row, compare
+from adapter import inp, HERE, WORK, sh, hide, finish, drift_row, schema_row, compare
 
 # ── EF Core ────────────────────────────────────────────────────────────────────
 
@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 def connection(variable):
     """The connection string in variable, or None. A postgres:// URL is written
-    as Npgsql takes it."""
+    as Npgsql takes it, and its password is not printed."""
     cs = os.environ.get(variable, "").strip()
     if not re.match(r"postgres(ql)?://", cs):
         return cs or None
@@ -18,7 +18,10 @@ def connection(variable):
              "Username": unquote(u.username or ""), "Password": unquote(u.password or "")}
     if "sslmode" in parse_qs(u.query):
         parts["SSL Mode"] = parse_qs(u.query)["sslmode"][0].replace("-", "").title()
-    return ";".join(f"{k}={v}" for k, v in parts.items() if v)
+    cs = ";".join(f"{k}={v}" for k, v in parts.items() if v)
+    if parts["Password"]:
+        hide(cs, ";".join(f"{k}={'••••••' if k == 'Password' else v}" for k, v in parts.items() if v))
+    return cs
 
 
 def data(p):

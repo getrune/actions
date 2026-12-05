@@ -22,12 +22,29 @@ def output(name, value):
         f.write(f"{name}={value}\n")
 
 
+SHOWN = {}
+
+
+def hide(secret, shown="••••••"):
+    """Prints shown wherever secret would be printed. Rune hides a secret
+    variable's value, but not what an adapter makes from it, such as a
+    connection string with the password from a URL."""
+    if secret:
+        SHOWN[secret] = shown
+
+
+def masked(text):
+    for secret in sorted(SHOWN, key=len, reverse=True):
+        text = text.replace(secret, SHOWN[secret])
+    return text
+
+
 def sh(cmd, ok=(0,), env=None):
     """Runs a command in the project, and stops if it ends in a way not in ok."""
-    print("$ " + shlex.join(cmd), flush=True)
+    print("$ " + shlex.join(masked(a) for a in cmd), flush=True)
     p = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True, env={**os.environ, **(env or {})})
     if ok is not None and p.returncode not in ok:
-        sys.stderr.write(p.stdout + p.stderr)
+        sys.stderr.write(masked(p.stdout + p.stderr))
         sys.exit(f"{cmd[0]} ended with exit code {p.returncode}")
     return p
 
