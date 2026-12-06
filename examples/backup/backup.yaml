@@ -1,0 +1,100 @@
+# Back up a Postgres database every night, say every hour whether the newest
+# backup is recent and big enough, and restore it every week into a database
+# of its own, to show it restores, table by table. A dashboard shows all three,
+# with a button to back up now when the newest backup is missing or too old.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/backup --project Shop
+#   rune set variable DATABASE_URL --project Shop    # postgres://user:password@host:5432/shop
+#   rune set variable RESTORE_URL --project Shop     # an empty database the drill may wipe
+#
+# It runs on a worker tagged backups, near the database, with pg_dump and psql
+# of the server's version or newer, and python3. The three tasks keep to one
+# folder, so tag one machine backups, or keep the folder on storage they share.
+# Give DATABASE_URL a role that can read every table; RESTORE_URL must name
+# another database, which the drill empties each time.
+version: 1
+type: Variable
+name: DATABASE_URL
+description: The database to back up, as postgres://user:password@host:5432/name
+---
+version: 1
+type: Variable
+name: RESTORE_URL
+description: An empty database, other than DATABASE_URL, that the restore drill empties and restores into
+---
+version: 1
+type: Task
+name: Back up the database
+description: pg_dump to a gzipped file, keeping the newest 14, then check the newest
+tags: [backups]
+workerPreference: { mode: tags, tags: [backups] }
+scheduleConfig: { repeatMode: cron, cronExpression: "0 2 * * *" }
+inputs:
+  - { name: folder, label: Folder, default: /var/backups/shop }
+  - { name: keep, label: Backups to keep, default: "14" }
+commands:
+  - name: Dump
+    shell: |
+      set -euo pipefail
+      mkdir -p "$INPUT_FOLDER"
+      file="$INPUT_FOLDER/shop-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+      pg_dump --no-owner --no-privileges "$DATABASE_URL" | gzip > "$file.part"
+      mv "$file.part" "$file"
+      ls -t "$INPUT_FOLDER"/shop-*.sql.gz | tail -n +"$((INPUT_KEEP + 1))" | xargs -r rm --
+      echo "Kept $(ls "$INPUT_FOLDER"/shop-*.sql.gz | wc -l) backups in $INPUT_FOLDER"
+  - uses: core/backup-age@current
+    with: { patterns: "{{ .Inputs.folder }}/shop-*.sql.gz", maxHours: "26", minBytes: "1000", fail: "true" }
+---
+version: 1
+type: Task
+name: Backup check
+description: Whether the newest backup is less than a day old, and not empty
+tags: [backups]
+workerPreference: { mode: tags, tags: [backups] }
+scheduleConfig: { repeatMode: interval, repeatCount: 1, repeatUnit: hour }
+inputs:
+  - { name: folder, label: Folder, default: /var/backups/shop }
+commands:
+  - uses: core/backup-age@current
+    with: { patterns: "{{ .Inputs.folder }}/shop-*.sql.gz", maxHours: "26", minBytes: "1000" }
+---
+version: 1
+type: Task
+name: Restore drill
+description: Restore the newest backup into RESTORE_URL, and say what it holds, table by table
+tags: [backups]
+workerPreference: { mode: tags, tags: [backups] }
+scheduleConfig: { repeatMode: cron, cronExpression: "0 4 * * 0" }
+inputs:
+  - { name: folder, label: Folder, default: /var/backups/shop }
+commands:
+  - name: Restore the newest
+    shell: |
+      set -euo pipefail
+      [ "$RESTORE_URL" != "$DATABASE_URL" ] || { echo "RESTORE_URL is the database being backed up" >&2; exit 1; }
+      newest=$(ls -t "$INPUT_FOLDER"/shop-*.sql.gz | head -n 1)
+      echo "Restoring $newest"
+      psql -q -v ON_ERROR_STOP=1 "$RESTORE_URL" -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'
+      gunzip -c "$newest" | psql -q -v ON_ERROR_STOP=1 "$RESTORE_URL" > /dev/null
+      total=0
+      for t in $(psql -tA "$RESTORE_URL" -c "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"); do
+        n=$(psql -tA "$RESTORE_URL" -c "SELECT count(*) FROM public.\"$t\"")
+        total=$((total + n))
+        rune report "table:$t" ok "$n rows" --title "$t" --group tables --fact rows="$n"
+      done
+      [ "$total" -gt 0 ] || { rune report restore bad "no rows in $(basename "$newest")" --title Restore; exit 1; }
+      rune report restore ok "$total rows from $(basename "$newest")" --title Restore --fact rows="$total"
+---
+version: 1
+type: Dashboard
+name: Backups
+description: Whether the newest backup is recent, what the last restore drill found, and the backups made
+icon: database
+panels:
+  - title: Newest backup
+    task: Backup check
+    view: cards
+    button: { task: Back up the database, label: Back up now, when: [bad] }
+  - { title: Last restore drill, task: Restore drill, view: cards }
+  - { title: Backups made, task: Back up the database, view: runs }
