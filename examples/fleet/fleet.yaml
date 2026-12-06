@@ -1,0 +1,57 @@
+# Look after a fleet of machines: every hour, each machine tagged fleet says how
+# full its disks are and which OS updates it has waiting, in a run of its own.
+# Patch the fleet upgrades every one of them at once, after one approval for the
+# lot, and checks again. A dashboard lists each machine's latest runs.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/fleet --project Shop
+#
+# Tag each machine fleet. The check needs python3; patching needs apt (Debian or
+# Ubuntu) and an agent installed with sudo. For dnf or apk, change the Upgrade
+# command. To add machines to the fleet as they come, give them a reusable join
+# command: rune join --project Shop --tags fleet --reusable --expires 7d.
+version: 1
+type: Environment
+name: prod
+description: Production. Anything that changes it waits for an approval
+approvalPolicy: { count: 1 }
+lock: true
+---
+version: 1
+type: Task
+name: Fleet check
+description: How full each machine's disks are, and the OS updates it has waiting
+tags: [fleet]
+workerPreference: { mode: tags, tags: [fleet] }
+dispatchMode: fanout
+scheduleConfig: { repeatMode: interval, repeatCount: 1, repeatUnit: hour }
+commands:
+  - uses: core/disk@current
+    with: { paths: "/", warnPercent: "80", badPercent: "90", fail: "true" }
+  - uses: core/os-updates@current
+---
+version: 1
+type: Task
+name: Patch the fleet
+description: Upgrade every machine's packages, after one approval for all of them, then check again
+tags: [fleet]
+environments: [prod]
+defaultEnvironment: prod
+workerPreference: { mode: tags, tags: [fleet] }
+dispatchMode: fanout
+commands:
+  - name: Upgrade
+    shell: |
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -q
+      apt-get upgrade -y -q -o Dpkg::Options::=--force-confold
+  - uses: core/os-updates@current
+---
+version: 1
+type: Dashboard
+name: Fleet
+description: Each machine's latest check, and the patches that went out
+icon: server
+panels:
+  - { title: Each machine, task: Fleet check, view: runs }
+  - { title: Patches, task: Patch the fleet, view: runs }
