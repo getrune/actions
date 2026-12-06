@@ -1,0 +1,47 @@
+# Say every five minutes whether each service on a machine is running, and
+# restart one that is not from the dashboard, after showing why it stopped.
+#
+#   rune apply -f https://github.com/getrune/actions --path core --project Shop
+#   rune apply -f https://github.com/getrune/actions --path examples/services --project Shop
+#
+# It runs on a worker tagged services: a Linux machine with systemd and
+# python3, whose agent was installed with sudo, so runs can restart units.
+# Change the units input to the services of yours.
+version: 1
+type: Task
+name: Services
+description: Whether each service is running, every five minutes
+tags: [services]
+workerPreference: { mode: tags, tags: [services] }
+scheduleConfig: { repeatMode: interval, repeatCount: 5, repeatUnit: minute }
+inputs:
+  - { name: units, label: Units, default: "nginx cron shop-worker" }
+commands:
+  - uses: core/systemd@current
+    with: { units: "{{ .Inputs.units }}" }
+---
+version: 1
+type: Task
+name: Restart a service
+description: Show the service's last log lines, restart it, and wait until it is running again
+tags: [services]
+workerPreference: { mode: tags, tags: [services] }
+inputs:
+  - { name: unit, label: Unit, required: true }
+commands:
+  - name: Why it stopped
+    shell: journalctl -u "$INPUT_UNIT" -n 20 --no-pager
+  - uses: core/systemd@current
+    with: { units: "{{ .Inputs.unit }}", action: restart, timeout: "60", fail: "true" }
+---
+version: 1
+type: Dashboard
+name: Services
+description: Whether each service is running, with a button to restart one that is not
+icon: server
+panels:
+  - title: Services
+    task: Services
+    view: cards
+    button: { task: Restart a service, label: Restart, when: [bad], with: { unit: "{{ .Row.id }}" } }
+  - { title: Restarts, task: Restart a service, view: runs }
