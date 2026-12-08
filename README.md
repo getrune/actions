@@ -49,6 +49,14 @@ They need `python3` on the worker, and nothing beyond its standard library, with
 rune apply -f https://github.com/getrune/actions --path migrations --project Shop
 ```
 
+## Kubernetes
+
+[`kubernetes/`](kubernetes/README.md) has actions that plan and apply a deploy with `kubectl` (manifests or kustomize) or Helm: each object that would change, with its diff, Secrets' data hidden. The apply step applies nothing unless what it would change is still what was approved.
+
+```bash
+rune apply -f https://github.com/getrune/actions --path kubernetes --project Shop
+```
+
 ## Examples
 
 [`examples/`](examples/README.md) has whole setups to import and run as they are, built on these actions: DNS and certificate dashboards, plan, approve and apply migrations in Django, EF Core and Prisma, and deploys to Docker Compose, Kubernetes and systemd.

@@ -1,0 +1,16 @@
+version: 1
+type: Action
+name: kubernetes/helm
+description: What upgrading a Helm release would change, object by object, as the helm-diff plugin says it, with Secrets' data hidden. With mode apply, it upgrades, or installs, unless what that changes is not what was approved
+run: python3
+requires: [helm]
+inputs:
+  - {"name": "release", "label": "Release", "required": true}
+  - {"name": "chart", "label": "Chart", "required": true, "help": "A folder from where the repository is checked out, or repo/name"}
+  - {"name": "namespace", "label": "Namespace", "help": "Empty: the kubeconfig context's"}
+  - {"name": "values", "label": "Values files", "help": "Separated by spaces or commas, from where the repository is checked out"}
+  - {"name": "version", "label": "Chart version", "help": "For a chart from a repository"}
+  - {"name": "context", "label": "Context", "help": "The kubeconfig context, if not its current one"}
+  - {"name": "mode", "label": "Mode", "type": "select", "options": ["plan", "apply"], "default": "plan", "help": "plan says what would change. apply then upgrades, unless it is not what was approved"}
+modules: [lib/plan.py]
+script: { file: helm.py }

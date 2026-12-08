@@ -1,0 +1,14 @@
+version: 1
+type: Action
+name: kubernetes/kubectl
+description: What applying Kubernetes manifests would change, object by object, as kubectl diff says it, with Secrets' data hidden. With mode apply, it applies the manifests it planned, unless what they change is not what was approved
+run: python3
+requires: [kubectl]
+inputs:
+  - {"name": "path", "label": "Manifests", "default": "k8s", "help": "A file or a folder of .yaml, .yml and .json files, or with kustomize a kustomization's folder, from where the repository is checked out"}
+  - {"name": "kustomize", "label": "Kustomize", "type": "boolean", "default": "false"}
+  - {"name": "namespace", "label": "Namespace", "help": "For objects that do not say theirs. Empty: the kubeconfig context's"}
+  - {"name": "context", "label": "Context", "help": "The kubeconfig context, if not its current one"}
+  - {"name": "mode", "label": "Mode", "type": "select", "options": ["plan", "apply"], "default": "plan", "help": "plan says what would change. apply then applies, unless it is not what was approved"}
+modules: [lib/plan.py]
+script: { file: kubectl.py }
