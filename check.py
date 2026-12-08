@@ -17,7 +17,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-PACKS = ["core", "migrations"]
+PACKS = ["core", "migrations", "kubernetes"]
 NAME = re.compile(r"^[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*$")
 INPUT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 TOOL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]*$")
