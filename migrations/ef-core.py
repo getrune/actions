@@ -61,7 +61,8 @@ if inp("dockerfile"):
         with open(iid) as f:
             image = f.read().strip()
         steps = set(re.findall(r"^#(\d+) \[[^\]]*\d+/\d+\] (?!FROM )", said, re.M))
-        print(f"{len(steps & set(re.findall(r'^#(\d+) CACHED', said, re.M)))} of {len(steps)} build steps came from the cache", flush=True)
+        had = steps & set(re.findall(r"^#(\d+) CACHED", said, re.M))
+        print(f"{len(had)} of {len(steps)} build steps came from the cache", flush=True)
     else:
         image = sh(build + ["-q", context]).stdout.strip().splitlines()[-1]
     box = f"rune-ef-{os.environ.get('RUNE_RUN_ID') or os.getpid()}"
