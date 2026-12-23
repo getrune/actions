@@ -41,7 +41,7 @@ if inp("dockerfile"):
     shutil.which("docker") or sys.exit("This machine does not have docker, which a dockerfile needs")
     WORK = os.environ.get("RUNE_WORK") or tempfile.mkdtemp()
     shared = [WORK] + ([os.getcwd()] if not os.getcwd().startswith(WORK + os.sep) else [])
-    build = ["docker", "build", "-q", "-f", os.path.abspath(inp("dockerfile"))]
+    build, cached = ["docker", "build", "-f", os.path.abspath(inp("dockerfile"))], False
     if inp("dockerTarget"):
         build += ["--target", inp("dockerTarget")]
     if inp("dockerCache"):
@@ -49,10 +49,21 @@ if inp("dockerfile"):
         if "io.containerd.snapshotter" in sh(["docker", "info", "-f", "{{.DriverStatus}}"], ok=None).stdout:
             cache = f"type=registry,ref={inp('dockerCache')}"
             build += ["--cache-from", cache, "--cache-to", cache + ",mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true"]
+            cached = True
         else:
             print("Building without the cache: this Docker does not keep its images in containerd's store", flush=True)
     print(f"Building {inp('dockerfile')}" + (f", stage {inp('dockerTarget')}" if inp("dockerTarget") else ""), flush=True)
-    image = sh(build + [os.path.abspath(inp("dockerContext", "."))]).stdout.strip().splitlines()[-1]
+    context = os.path.abspath(inp("dockerContext", "."))
+    if cached:
+        # Not -q, as what it prints says which steps the cache had: "#7 [build 2/9] RUN …", then "#7 CACHED".
+        iid = os.path.join(WORK, f"rune-ef-{os.getpid()}.iid")
+        said = sh(build + ["--progress", "plain", "--iidfile", iid, context]).stderr
+        with open(iid) as f:
+            image = f.read().strip()
+        steps = set(re.findall(r"^#(\d+) \[[^\]]*\d+/\d+\] (?!FROM )", said, re.M))
+        print(f"{len(steps & set(re.findall(r'^#(\d+) CACHED', said, re.M)))} of {len(steps)} build steps came from the cache", flush=True)
+    else:
+        image = sh(build + ["-q", context]).stdout.strip().splitlines()[-1]
     box = f"rune-ef-{os.environ.get('RUNE_RUN_ID') or os.getpid()}"
 
     def done():
