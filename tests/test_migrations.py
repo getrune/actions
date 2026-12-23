@@ -24,14 +24,17 @@ DOCKER = """
 import os, sys
 if sys.argv[1] == "info":
     print(os.environ["STORE"])
+elif "--iidfile" in sys.argv and os.environ.get("SAID"):
+    sys.stderr.write(os.environ["SAID"])
+    open(sys.argv[sys.argv.index("--iidfile") + 1], "w").write("sha256:abc")
 else:
     sys.exit(" ".join(sys.argv[1:]))
 """
 
 
 class DockerCache(TestCase):
-    def build(self, store, **inputs):
-        env = {**self.shims(docker=DOCKER), "STORE": store}
+    def build(self, store, said="", **inputs):
+        env = {**self.shims(docker=DOCKER), "STORE": store, "SAID": said}
         env["PYTHONPATH"] = str(ROOT / "migrations" / "lib")
         return run("migrations/ef-core", {"dockerfile": "Dockerfile", **inputs}, env=env)
 
@@ -39,9 +42,24 @@ class DockerCache(TestCase):
         r = self.build("[[driver-type io.containerd.snapshotter.v1]]", dockerCache="reg/cache:ef")
         self.assertIn("--cache-from type=registry,ref=reg/cache:ef --cache-to type=registry,ref=reg/cache:ef,mode=max", r.err)
 
+    def test_it_says_how_many_steps_the_cache_had(self):
+        said = """#5 [build 1/4] FROM example.com/sdk:9.0
+#5 CACHED
+#6 [build 2/4] RUN restore
+#6 CACHED
+#7 [build 3/4] COPY . .
+#7 DONE 0.1s
+#8 [build 4/4] RUN compile
+#8 0.5 #6 CACHED
+#8 DONE 9.0s
+"""
+        r = self.build("[[driver-type io.containerd.snapshotter.v1]]", said, dockerCache="reg/cache:ef")
+        self.assertIn("1 of 3 build steps came from the cache", r.out)
+        self.assertIn("sha256:abc", r.err)  # what it runs is what it built
+
     def test_a_docker_that_cannot_save_one_builds_without(self):
         r = self.build("[[Backing Filesystem extfs]]", dockerCache="reg/cache:ef")
-        self.assertIn("build -q", r.err)
+        self.assertIn(" -q ", r.err)
         self.assertNotIn("--cache", r.err)
         self.assertIn("Building without the cache", r.out)
 
