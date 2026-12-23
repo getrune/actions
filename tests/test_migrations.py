@@ -1,6 +1,6 @@
 import contextlib, io, sys, unittest
 
-from helpers import ROOT
+from helpers import ROOT, TestCase, run
 
 sys.path.insert(0, str(ROOT / "migrations" / "lib"))
 import adapter  # noqa: E402
@@ -17,3 +17,33 @@ class Hiding(unittest.TestCase):
         self.assertIn("--connection 'Host=db;Username=app;Password=••••••'", said)
         self.assertNotIn("s3cret", said)
         self.assertIn("Password=••••••", err.getvalue())  # what the command printed, shown when it failed
+
+
+# Says how it was called, and stops the action at the build.
+DOCKER = """
+import os, sys
+if sys.argv[1] == "info":
+    print(os.environ["STORE"])
+else:
+    sys.exit(" ".join(sys.argv[1:]))
+"""
+
+
+class DockerCache(TestCase):
+    def build(self, store, **inputs):
+        env = {**self.shims(docker=DOCKER), "STORE": store}
+        env["PYTHONPATH"] = str(ROOT / "migrations" / "lib")
+        return run("migrations/ef-core", {"dockerfile": "Dockerfile", **inputs}, env=env)
+
+    def test_the_build_reads_and_writes_the_cache(self):
+        r = self.build("[[driver-type io.containerd.snapshotter.v1]]", dockerCache="reg/cache:ef")
+        self.assertIn("--cache-from type=registry,ref=reg/cache:ef --cache-to type=registry,ref=reg/cache:ef,mode=max", r.err)
+
+    def test_a_docker_that_cannot_save_one_builds_without(self):
+        r = self.build("[[Backing Filesystem extfs]]", dockerCache="reg/cache:ef")
+        self.assertIn("build -q", r.err)
+        self.assertNotIn("--cache", r.err)
+        self.assertIn("Building without the cache", r.out)
+
+    def test_without_the_input_there_is_none(self):
+        self.assertNotIn("--cache", self.build("[[driver-type io.containerd.snapshotter.v1]]").err)

@@ -8,6 +8,7 @@ inputs:
   - {"name": "dockerfile", "label": "Dockerfile", "help": "A Dockerfile, from where the repository is checked out, whose image has the .NET SDK and dotnet-ef, such as the one that builds the project's migrations. dotnet then runs in a container of it, on the worker's network, and the worker needs Docker instead of .NET"}
   - {"name": "dockerTarget", "label": "Dockerfile stage", "help": "The stage of the Dockerfile to build, if not its last: the one with the SDK"}
   - {"name": "dockerContext", "label": "Docker context", "default": ".", "help": "The folder the Dockerfile is built from, from where the repository is checked out"}
+  - {"name": "dockerCache", "label": "Docker build cache", "help": "Where in a registry to keep the build's layers, such as registry.example.com/build-cache:migrations, so that other workers build only what changed. docker must be signed in there, and keep its images in containerd's store, as Docker 29 does when newly installed. Otherwise it builds without"}
   - {"name": "project", "label": "Project", "help": "The project with the migrations, if not the one in the folder (--project)"}
   - {"name": "startupProject", "label": "Startup project", "help": "The project that is run to build the model (--startup-project)"}
   - {"name": "context", "label": "DbContext", "help": "Which DbContext, if the project has more than one"}
