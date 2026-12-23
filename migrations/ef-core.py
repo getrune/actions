@@ -44,6 +44,13 @@ if inp("dockerfile"):
     build = ["docker", "build", "-q", "-f", os.path.abspath(inp("dockerfile"))]
     if inp("dockerTarget"):
         build += ["--target", inp("dockerTarget")]
+    if inp("dockerCache"):
+        # Without containerd's store, Docker's own builder cannot save a cache.
+        if "io.containerd.snapshotter" in sh(["docker", "info", "-f", "{{.DriverStatus}}"], ok=None).stdout:
+            cache = f"type=registry,ref={inp('dockerCache')}"
+            build += ["--cache-from", cache, "--cache-to", cache + ",mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true"]
+        else:
+            print("Building without the cache: this Docker does not keep its images in containerd's store", flush=True)
     print(f"Building {inp('dockerfile')}" + (f", stage {inp('dockerTarget')}" if inp("dockerTarget") else ""), flush=True)
     image = sh(build + [os.path.abspath(inp("dockerContext", "."))]).stdout.strip().splitlines()[-1]
     box = f"rune-ef-{os.environ.get('RUNE_RUN_ID') or os.getpid()}"
